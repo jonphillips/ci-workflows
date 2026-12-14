@@ -38,7 +38,8 @@ on:
           Runner image for the test job. Apps whose manifest the hosted image can
           already build use a pinned image (e.g. macos-26); apps on a not-yet-shipped
           toolchain leave the default and the capability gate skips them cleanly until
-          the image catches up.
+          the image catches up. An app can select the self-hosted `jon-mini` label for
+          its test job; fork pull requests always fall back to `macos-latest`.
         required: false
         type: string
         default: macos-latest
@@ -72,7 +73,12 @@ jobs:
       - run: swiftlint lint --strict
 
   test:
-    runs-on: ${{ inputs.test-runner }}
+    # Never run fork code on the self-hosted mini, even if the caller requests jon-mini.
+    # Same-repo pull requests and pushes may use the requested runner.
+    runs-on: >-
+      ${{ github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository &&
+          'macos-latest' || inputs.test-runner }}
     # Defensive cap so a wedged build fails in ~75 min instead of burning to GitHub's
     # 6h ceiling. (This bit galavant: Swift 6.3 deterministically HANGS compiling
     # GalavantSchema — the `min-swift` gate below now skips it green on <6.4 runners,
@@ -99,6 +105,9 @@ jobs:
           fi
           dest="$(cd "$GITHUB_WORKSPACE/${{ inputs.package-path }}" && cd "${{ inputs.platform-relative-root }}" && pwd)/jon-platform"
           echo "Cloning jon-platform to $dest"
+          # The mini keeps this workspace between jobs. Clear the previous clone so each run
+          # starts from the requested default-branch state, matching a fresh hosted runner.
+          rm -rf -- "$dest"
           if ! log="$(git clone --depth 1 \
               "https://x-access-token:${JON_PLATFORM_PAT}@github.com/jonphillips/jon-platform.git" \
               "$dest" 2>&1)"; then
@@ -112,6 +121,8 @@ jobs:
             fi
             exit 1
           fi
+          # Don't leave the token in the clone's .git/config: on the mini the clone outlives the job.
+          git -C "$dest" remote set-url origin https://github.com/jonphillips/jon-platform.git
       - name: Select toolchain and check capability
         id: toolchain
         env:
