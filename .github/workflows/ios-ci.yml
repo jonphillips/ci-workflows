@@ -121,6 +121,8 @@ jobs:
             fi
             exit 1
           fi
+          # Don't leave the token in the clone's .git/config: on the mini the clone outlives the job.
+          git -C "$dest" remote set-url origin https://github.com/jonphillips/jon-platform.git
       - name: Select toolchain and check capability
         id: toolchain
         env:
