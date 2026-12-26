@@ -123,6 +123,14 @@ jobs:
           fi
           # Don't leave the token in the clone's .git/config: on the mini the clone outlives the job.
           git -C "$dest" remote set-url origin https://github.com/jonphillips/jon-platform.git
+          echo "JON_PLATFORM_DIR=$dest" >> "$GITHUB_ENV"
+      # SQLiteData never deletes its test databases, and a self-hosted runner keeps them between
+      # jobs. Only the runner's own account can reach its temp folder, so the job clears the stale
+      # ones itself. Housekeeping: it warns rather than fail a test run.
+      - name: Clear stale SQLiteData test databases
+        run: |
+          "$JON_PLATFORM_DIR/scripts/clean-test-dbs" \
+            || echo "::warning::Could not clear stale SQLiteData test databases; they will accumulate."
       - name: Select toolchain and check capability
         id: toolchain
         env:
